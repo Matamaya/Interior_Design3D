@@ -1,6 +1,5 @@
 <template>
-    <div ref="canvasContainer" class="scene-container" @dragover.prevent @drop="onDrop" @pointerdown="onSelectObject"
-        @dblclick="onDoubleClick">
+    <div ref="canvasContainer" class="scene-container" @dragover.prevent @drop="onDrop" @pointerdown="onSelectObject">
     </div>
 </template>
 
@@ -212,23 +211,7 @@ const applyTexture = (mesh, colorHex) => {
 };
 
 // --- SELECCIÓN Y LOGICA ---
-// --- SELECCIÓN Y LOGICA ---
 const onSelectObject = (event) => {
-    // Si estamos en modo arrastre libre (tras doble click), este click es para SOLTAR
-    if (isDragging) {
-        isDragging = false;
-        controls.enabled = true;
-        window.removeEventListener('pointermove', onPointerMove);
-        window.removeEventListener('pointerup', onPointerUp); // No necesitamos pointerup global si usas click para soltar, pero limpiamos por si acaso
-
-        // Revisar si hemos hecho click fuera para deseleccionar
-        // Pero el usuario dice: "Luego se deselecciona al hacer clic en otro rincon"
-        // Si hago click para soltar, ¿se deselecciona?
-        // Asumiremos: Click para soltar el mueble. Mueble queda seleccionado.
-        // Si haces click OTRA VEZ en otro rincón, se deselecciona.
-        return;
-    }
-
     // Si estamos arrastrando o usando el gizmo, no hacer nada más
     if (transformControl.value) {
         if (transformControl.value.dragging) return;
@@ -261,7 +244,29 @@ const onSelectObject = (event) => {
 
         if (selected.userData.isFurniture) {
             selectObject(selected);
-            // YA NO INICIAMOS DRAG AQUÍ (Solo seleccionamos)
+            if (selectionBox) selectionBox.material.color.setHex(0xffff00);
+
+            // INICIO DRAG MANUAL SIMPLIFICADO (Single Click)
+            isDragging = true;
+            controls.enabled = false;
+
+            if (store.isVerticalMode) {
+                // Modo Vertical (Botón activado o Shift)
+                const normal = new THREE.Vector3();
+                camera.getWorldDirection(normal);
+                normal.y = 0;
+                normal.normalize();
+                dragPlane.setFromNormalAndCoplanarPoint(normal, hit.point);
+            } else {
+                // Modo Suelo (Normal)
+                dragPlane.setFromNormalAndCoplanarPoint(new THREE.Vector3(0, 1, 0), hit.point);
+            }
+
+            dragOffset.subVectors(selected.position, hit.point);
+
+            window.addEventListener('pointermove', onPointerMove);
+            window.addEventListener('pointerup', onPointerUp);
+
         } else if (selected.name === 'floor' || selected.name === 'wall') {
             deselectObject();
         }
@@ -270,47 +275,6 @@ const onSelectObject = (event) => {
     }
 };
 
-const onDoubleClick = (event) => {
-    // Doble Click: Iniciar movimiento libre
-    const rect = canvasContainer.value.getBoundingClientRect();
-    mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-    mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
-
-    raycaster.setFromCamera(mouse, camera);
-    const intersects = raycaster.intersectObjects(scene.children, true);
-
-    // Buscar si hicimos doble click en un mueble
-    const hit = intersects.find(intersect => {
-        if (intersect.object.type === 'GridHelper') return false;
-        if (intersect.object.type === 'LineSegments') return false;
-        return true;
-    });
-
-    if (hit) {
-        let selected = hit.object;
-        if (selected.userData.parentModel) selected = selected.userData.parentModel;
-        else if (selected.parent?.userData?.isFurniture) selected = selected.parent;
-        while (selected.parent && selected.parent !== scene && !selected.userData.isFurniture) {
-            selected = selected.parent;
-        }
-
-        if (selected.userData.isFurniture) {
-            selectObject(selected); // Asegurar selección
-
-            // INICIAR MODO ARRASTRE LIBRE
-            isDragging = true;
-            controls.enabled = false; // Desactivar órbita
-
-            // Plano horizontal (Suelo, Y constante)
-            dragPlane.setFromNormalAndCoplanarPoint(new THREE.Vector3(0, 1, 0), hit.point);
-            dragOffset.subVectors(selected.position, hit.point);
-
-            window.addEventListener('pointermove', onPointerMove);
-            // No añadimos pointerup para detener, porque queremos "Click to Drop"
-            // Pero mantenemos pointerup vacío o lo quitamos de la logica anterior
-        }
-    }
-};
 
 const onPointerMove = (event) => {
     if (!isDragging) return;
@@ -329,8 +293,12 @@ const onPointerMove = (event) => {
 };
 
 const onPointerUp = () => {
-    // Ya no paramos en pointerup (soltar botón), paramos en el siguiente click (onSelectObject)
-    // Pero dejamos esto por si acaso queremos compatibilidad o limpieza
+    if (isDragging) {
+        isDragging = false;
+        controls.enabled = true;
+        window.removeEventListener('pointermove', onPointerMove);
+        window.removeEventListener('pointerup', onPointerUp);
+    }
 };
 
 const selectObject = (object) => {
@@ -367,6 +335,16 @@ const handleKeyDown = (event) => {
         // Subir/Bajar con teclas también
         case 'pageup': obj.position.y += step; break;
         case 'pagedown': obj.position.y -= step; break;
+
+        // Escalar (+ y -)
+        case '+':
+            obj.scale.multiplyScalar(1.1);
+            obj.updateMatrixWorld(true);
+            break;
+        case '-':
+            obj.scale.multiplyScalar(0.9);
+            obj.updateMatrixWorld(true);
+            break;
 
         case 'r': // Rotar Y
             obj.rotation.y += Math.PI / 2;

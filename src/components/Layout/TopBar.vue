@@ -15,9 +15,14 @@ const store = useRoomStore();
       Cargando modelo... ⏳
     </div>
 
-    <button @click="store.triggerClear()" class="clear-btn">
-      🗑️ Limpiar Sala
-    </button>
+    <div class="controls">
+      <button @click="store.toggleVerticalMode()" :class="{ active: store.isVerticalMode }" class="mode-btn">
+        {{ store.isVerticalMode ? '↕️ Mover Vertical' : '↔️ Mover Suelo' }}
+      </button>
+      <button @click="store.triggerClear()" class="clear-btn">
+        🗑️ Limpiar Sala
+      </button>
+    </div>
   </header>
 </template>
 
@@ -55,6 +60,31 @@ h1 {
   font-size: 0.85rem;
   font-weight: bold;
   animation: pulse 1s infinite;
+}
+
+.controls {
+  display: flex;
+  gap: 10px;
+}
+
+.mode-btn {
+  background-color: #34495e;
+  color: white;
+  border: 1px solid #7f8c8d;
+  padding: 8px 16px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-weight: 600;
+  transition: all 0.2s;
+}
+
+.mode-btn.active {
+  background-color: #27ae60;
+  border-color: #2ecc71;
+}
+
+.mode-btn:hover {
+  background-color: #48617b;
 }
 
 .clear-btn {
